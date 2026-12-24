@@ -1,0 +1,61 @@
+server:
+  port: 8082
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: class-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/class_db}
+    username: ${SPRING_DATASOURCE_USERNAME:nambede}
+    password: ${SPRING_DATASOURCE_PASSWORD:nambede}
+    hikari:
+      maximum-pool-size: 5
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema (db/migration); Hibernate only checks it matches the entities
+      ddl-auto: validate
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:nambede}
+    password: ${RABBITMQ_PASSWORD:nambede}
+    listener:
+      simple:
+        # A failing event is tried 3 times (1 s, then 2 s apart), then rejected: RabbitMQ moves it to
+        # nambede.dead-letter (see events.Events)
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+
+# Every log line of a request shows its X-Request-ID (common.RequestIdFilter)
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    # The broker being down only delays events (they wait in the queue), so the service stays healthy
+    rabbit:
+      enabled: false
+
+app:
+  jwt:
+    issuer: nambede-auth
+    # Public keys of auth-service: tokens are checked here (RS256), never signed
+    jwks-url: ${JWKS_URL:http://localhost:8081/.well-known/jwks.json}
+  # Used to read user names (GET /users/lookup); the caller's token is forwarded
+  auth-service-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+
+# Swagger UI keeps the token after a page reload
+springdoc:
+  swagger-ui:
+    persist-authorization: true
